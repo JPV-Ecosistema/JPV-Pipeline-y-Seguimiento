@@ -14,7 +14,7 @@ from forecast_pptx import generar_pptx_forecast
 
 # --- CONTROL DE VERSIONES ---
 # Incrementar APP_VERSION cada vez que se publique un cambio relevante en la app.
-APP_VERSION = "1.25.0"
+APP_VERSION = "1.26.0"
 
 def con_reintento(func, intentos=3, espera_inicial=1.5):
     """Ejecuta func() reintentando con backoff exponencial si Google responde 429 (cuota excedida).
@@ -687,6 +687,15 @@ if (df_nuevo_manual is not None or df_nube is not None) and (archivo_historial i
         df_nuevo = df_nube.copy()
     df_nuevo.columns = [str(c).strip() for c in df_nuevo.columns]
     df_nuevo = df_nuevo.replace('', pd.NA).dropna(how='all', axis=0)
+
+    # Filtrar casos cerrados: el Reporte de Acciones puede traer casos que ya están
+    # cerrados (Estado = "Cerrado"); esos no deben incorporarse al pipeline activo.
+    if 'Estado' in df_nuevo.columns:
+        es_cerrado = df_nuevo['Estado'].astype(str).str.strip().str.casefold() == 'cerrado'
+        n_cerrados = int(es_cerrado.sum())
+        if n_cerrados:
+            st.info(f"ℹ️ Se excluyeron {n_cerrados} caso(s) con Estado \"Cerrado\" del Reporte de Acciones (no se incorporan al pipeline).")
+        df_nuevo = df_nuevo[~es_cerrado].copy()
 
     # 2. Obtener el Pipeline Anterior. Prioridad: archivo subido manualmente > último respaldo en la nube.
     if archivo_historial is not None:
